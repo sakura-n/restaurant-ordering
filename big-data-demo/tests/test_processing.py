@@ -99,6 +99,24 @@ def test_incremental_rejects_timestamp_order_date(spark, tmp_path):
         write_date_partitions(orders, tmp_path / "incremental")
 
 
+def test_streaming_available_now_preserves_invalid_rows(spark, tmp_path):
+    from src.streaming import run_stream
+
+    incoming = tmp_path / "incoming"
+    incoming.mkdir()
+    (incoming / "batch-1.csv").write_text(
+        "order_id,user_id,product_id,quantity,amount,order_date\n"
+        "o1,u1,p1,1,5.0,2025-01-01\n"
+        "o2,u1,p1,1,broken,2025-01-01\n"
+    )
+    output = tmp_path / "sink"
+    run_stream(incoming, output, tmp_path / "checkpoint", once=True, spark=spark)
+    rows = spark.read.parquet(str(output)).orderBy("order_id").collect()
+    assert [row.order_id for row in rows] == ["o1", "o2"]
+    assert [row.is_valid for row in rows] == [True, False]
+    assert rows[1].invalid_reason
+
+
 def test_product_metrics_join_aggregate_and_rank(spark):
     orders = spark.createDataFrame(
         [
