@@ -1,4 +1,5 @@
 import csv
+from datetime import date
 from pathlib import Path
 
 from src.analytics import build_product_metrics
@@ -59,6 +60,23 @@ def test_classify_orders_deduplicates_and_routes_invalid(spark):
         "o4": "invalid order_date",
     }
     assert all(row.invalid_reason for row in rejected_rows)
+
+
+def test_incremental_partition_rerun_is_idempotent(spark, tmp_path):
+    from src.incremental import write_date_partitions
+
+    orders = spark.createDataFrame(
+        [
+            ("o1", "u1", "p1", 1, 5.0, date(2025, 1, 1)),
+            ("o2", "u1", "p1", 2, 7.0, date(2025, 1, 2)),
+        ],
+        ["order_id", "user_id", "product_id", "quantity", "amount", "order_date"],
+    )
+    output = tmp_path / "incremental"
+    write_date_partitions(orders, output)
+    write_date_partitions(orders, output)
+    actual = spark.read.parquet(str(output)).select("order_id").collect()
+    assert sorted(row.order_id for row in actual) == ["o1", "o2"]
 
 
 def test_product_metrics_join_aggregate_and_rank(spark):
