@@ -1,6 +1,7 @@
 import csv
 from pathlib import Path
 
+from src.analytics import build_product_metrics
 from src.generate_data import generate
 from src.batch_etl import classify_orders
 
@@ -58,3 +59,31 @@ def test_classify_orders_deduplicates_and_routes_invalid(spark):
         "o4": "invalid order_date",
     }
     assert all(row.invalid_reason for row in rejected_rows)
+
+
+def test_product_metrics_join_aggregate_and_rank(spark):
+    orders = spark.createDataFrame(
+        [
+            ("o1", "u1", "p1", 2, 10.0, "2025-01-01"),
+            ("o2", "u2", "p1", 1, 5.0, "2025-01-02"),
+            ("o3", "u1", "p2", 1, 20.0, "2025-01-02"),
+        ],
+        ["order_id", "user_id", "product_id", "quantity", "amount", "order_date"],
+    )
+    users = spark.createDataFrame(
+        [("u1", "east", "2024-01-01"), ("u2", "west", "2024-02-01")],
+        ["user_id", "region", "signup_date"],
+    )
+    products = spark.createDataFrame(
+        [("p1", "Tea", "grocery", 5.0), ("p2", "Pan", "home", 20.0)],
+        ["product_id", "product_name", "category", "unit_price"],
+    )
+    rows = {
+        row.product_id: row
+        for row in build_product_metrics(orders, users, products).collect()
+    }
+    assert rows["p1"].order_count == 2
+    assert rows["p1"].revenue == 15.0
+    assert rows["p1"].avg_unit_price == 5.0
+    assert rows["p1"].region_count == 2
+    assert rows["p2"].revenue_rank == 1
