@@ -6,7 +6,12 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.streaming import StreamingQuery
 
-from src.common import ORDERS_SCHEMA, create_spark, default_demo_dir
+from src.common import (
+    ORDERS_SCHEMA,
+    create_spark,
+    default_demo_dir,
+    is_finite_positive_amount,
+)
 
 
 def _validate_paths(input_dir: Path, output_dir: Path, checkpoint_dir: Path) -> None:
@@ -38,7 +43,7 @@ def _annotate_orders(rows: DataFrame) -> DataFrame:
             F.lit("invalid quantity"),
         )
         .when(
-            F.col("amount_value").isNull() | (F.col("amount_value") <= 0),
+            ~is_finite_positive_amount(F.col("amount_value")),
             F.lit("invalid amount"),
         )
         .when(F.col("order_date_value").isNull(), F.lit("invalid order_date"))

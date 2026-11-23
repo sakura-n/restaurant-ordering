@@ -143,3 +143,43 @@ def test_product_metrics_join_aggregate_and_rank(spark):
     assert rows["p1"].avg_unit_price == 5.0
     assert rows["p1"].region_count == 2
     assert rows["p2"].revenue_rank == 1
+
+
+def test_classify_orders_rejects_non_finite_amounts(spark):
+    source = spark.createDataFrame(
+        [
+            ("nan", "u1", "p1", "1", "NaN", "2025-01-01"),
+            ("positive-infinity", "u1", "p1", "1", "Infinity", "2025-01-01"),
+            ("negative-infinity", "u1", "p1", "1", "-Infinity", "2025-01-01"),
+        ],
+        ["order_id", "user_id", "product_id", "quantity", "amount", "order_date"],
+    )
+
+    valid, rejected = classify_orders(source)
+
+    assert valid.count() == 0
+    rejected_rows = {row.order_id: row for row in rejected.collect()}
+    assert set(rejected_rows) == {"nan", "positive-infinity", "negative-infinity"}
+    assert all(row.invalid_reason == "invalid amount" for row in rejected_rows.values())
+
+
+def test_streaming_available_now_rejects_non_finite_amounts(spark, tmp_path):
+    from src.streaming import run_stream
+
+    incoming = tmp_path / "incoming"
+    incoming.mkdir()
+    (incoming / "batch-1.csv").write_text(
+        "order_id,user_id,product_id,quantity,amount,order_date\n"
+        "nan,u1,p1,1,NaN,2025-01-01\n"
+        "positive-infinity,u1,p1,1,Infinity,2025-01-01\n"
+        "negative-infinity,u1,p1,1,-Infinity,2025-01-01\n"
+    )
+    output = tmp_path / "sink"
+    run_stream(incoming, output, tmp_path / "checkpoint", once=True, spark=spark)
+
+    rows = spark.read.parquet(str(output)).orderBy("order_id").collect()
+    assert [row.order_id for row in rows] == [
+        "nan", "negative-infinity", "positive-infinity"
+    ]
+    assert all(not row.is_valid for row in rows)
+    assert all(row.invalid_reason == "invalid amount" for row in rows)

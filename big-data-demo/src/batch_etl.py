@@ -4,7 +4,12 @@ from pathlib import Path
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
-from src.common import create_spark, default_demo_dir, read_orders
+from src.common import (
+    create_spark,
+    default_demo_dir,
+    is_finite_positive_amount,
+    read_orders,
+)
 
 
 def classify_orders(orders: DataFrame) -> tuple[DataFrame, DataFrame]:
@@ -30,7 +35,7 @@ def classify_orders(orders: DataFrame) -> tuple[DataFrame, DataFrame]:
             F.lit("missing identifier"),
         )
         .when(F.col("_quantity").isNull() | (F.col("_quantity") <= 0), F.lit("invalid quantity"))
-        .when(F.col("_amount").isNull() | (F.col("_amount") <= 0), F.lit("invalid amount"))
+        .when(~is_finite_positive_amount(F.col("_amount")), F.lit("invalid amount"))
         .when(F.col("_order_date").isNull(), F.lit("invalid order_date"))
     )
     typed = typed.withColumn("invalid_reason", reason)

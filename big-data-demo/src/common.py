@@ -1,7 +1,7 @@
 # src/common.py
 from pathlib import Path
 
-from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import Column, DataFrame, SparkSession, functions as F
 from pyspark.sql.types import StringType, StructField, StructType
 
 DEFAULT_DEMO_DIR = Path(__file__).resolve().parents[1]
@@ -31,6 +31,12 @@ PRODUCTS_SCHEMA = StructType(
         StructField("unit_price", StringType(), True),
     ]
 )
+
+
+def is_finite_positive_amount(amount: Column) -> Column:
+    return (
+        amount.isNotNull() & ~F.isnan(amount) & (amount > 0) & (amount < float("inf"))
+    )
 
 
 def default_demo_dir() -> Path:
