@@ -3,7 +3,7 @@
 ## Runtime requirements
 
 - Python 3.9 or newer
-- Java 17
+- Java 17 or newer
 - PySpark and pytest as pinned in `requirements.txt`
 
 This demo runs Spark in local mode; it does not require Hadoop, a Spark cluster, Kafka, Docker, or cloud credentials.
@@ -56,7 +56,7 @@ Output:
 - `output/clean/orders`: typed, deduplicated valid orders as Parquet
 - `output/rejected/orders`: original CSV fields plus `invalid_reason` as Parquet
 
-Concepts: CSV schema inference avoidance, Spark `try_cast`, duplicate `order_id` detection, validation, and typed Parquet output. The batch loader uses the same duplicate rule as the quality tests: valid rows keep integer quantity, double amount, and date order date values; every invalid or duplicate row is retained in `output/rejected/orders` with a clear reason instead of being silently discarded.
+Concepts: CSV schema inference avoidance, Spark `try_cast`, duplicate `order_id` detection, validation, and typed Parquet output. The batch loader uses the same duplicate rule as the quality tests: valid rows keep integer quantity, double amount, and date-typed `order_date` values; every invalid or duplicate row is retained in `output/rejected/orders` with a clear reason instead of being silently discarded.
 
 Run with `python -m src.batch_etl`. The CLI accepts `--input-dir` and `--output-dir`.
 
