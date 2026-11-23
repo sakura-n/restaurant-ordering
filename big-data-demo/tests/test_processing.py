@@ -1,6 +1,8 @@
 import csv
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+
+import pytest
 
 from src.analytics import build_product_metrics
 from src.generate_data import generate
@@ -75,8 +77,26 @@ def test_incremental_partition_rerun_is_idempotent(spark, tmp_path):
     output = tmp_path / "incremental"
     write_date_partitions(orders, output)
     write_date_partitions(orders, output)
-    actual = spark.read.parquet(str(output)).select("order_id").collect()
-    assert sorted(row.order_id for row in actual) == ["o1", "o2"]
+    first_date = spark.read.parquet(
+        str(output / "order_date=2025-01-01")
+    ).select("order_id").collect()
+    second_date = spark.read.parquet(
+        str(output / "order_date=2025-01-02")
+    ).select("order_id").collect()
+    assert [row.order_id for row in first_date] == ["o1"]
+    assert [row.order_id for row in second_date] == ["o2"]
+
+
+def test_incremental_rejects_timestamp_order_date(spark, tmp_path):
+    from src.incremental import write_date_partitions
+
+    orders = spark.createDataFrame(
+        [("o1", datetime(2025, 1, 1, 12, 0, 0))],
+        ["order_id", "order_date"],
+    )
+
+    with pytest.raises(TypeError, match="order_date must have Spark DateType"):
+        write_date_partitions(orders, tmp_path / "incremental")
 
 
 def test_product_metrics_join_aggregate_and_rank(spark):

@@ -1,8 +1,8 @@
 import argparse
-from datetime import date
 from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql.types import DateType
 from pyspark.sql import functions as F
 
 from src.common import create_spark, default_demo_dir
@@ -11,6 +11,8 @@ from src.common import create_spark, default_demo_dir
 def write_date_partitions(orders: DataFrame, output_dir: Path) -> list[str]:
     if "order_date" not in orders.columns:
         raise ValueError("orders must contain order_date")
+    if not isinstance(orders.schema["order_date"].dataType, DateType):
+        raise TypeError("order_date must have Spark DateType")
     if orders.filter(F.col("order_date").isNull()).limit(1).count():
         raise ValueError("orders contain a null order_date")
     dates = [
@@ -19,8 +21,6 @@ def write_date_partitions(orders: DataFrame, output_dir: Path) -> list[str]:
     ]
     written = []
     for partition_date in dates:
-        if not isinstance(partition_date, date):
-            raise TypeError("order_date must have Spark DateType")
         date_text = partition_date.isoformat()
         destination = output_dir / f"order_date={date_text}"
         (
