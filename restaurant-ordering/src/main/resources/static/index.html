@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#b9d5af">
+  <meta name="description" content="炸廚房樣品，现点现做的家常美味">
+  <title>炸廚房樣品 · 在线点单</title>
+  <link rel="preconnect" href="https://images.unsplash.com">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <main class="app">
+    <header class="hero">
+      <div class="hero-orbit" aria-hidden="true"></div>
+      <img class="hero-mascot" src="/chef-character.png" alt="" aria-hidden="true">
+      <div class="hero-content">
+        <div class="brand-row">
+          <div class="brand-mark">食</div>
+          <div class="brand-copy"><span class="eyebrow">GOOD FOOD, GOOD MOOD</span><h1>炸廚房樣品</h1></div>
+          <span class="open-pill"><i></i>营业中</span>
+        </div>
+        <p class="hero-note">炸糊是常态，不糊是意外</p>
+        <span id="dish-count" class="sr-only" aria-live="polite">加载中…</span>
+      </div>
+    </header>
+
+    <div class="menu-layout">
+      <aside class="category-sidebar">
+        <div class="sidebar-title">菜单分类</div>
+        <nav id="categories" class="category-list" aria-label="菜品分类"></nav>
+        <button id="manage-toggle" class="text-button">管理菜单</button>
+      </aside>
+      <section class="menu-main">
+        <section id="manage-panel" class="manage-panel hidden">
+          <div class="manage-heading">菜单管理 <span>仅管理员可编辑，访客可浏览和下单</span></div>
+          <div class="manage-actions">
+            <button id="add-category" class="outline-button">＋ 添加大类</button>
+            <button id="add-dish" class="primary-button">＋ 添加菜品</button>
+            <button id="show-orders" class="outline-button">查看订单</button>
+          </div>
+        </section>
+        <section class="section-heading">
+          <div><span class="section-kicker">FRESHLY MADE</span><h2 id="section-title">主食</h2></div>
+          <span id="filtered-count" class="dish-count-label"></span>
+        </section>
+        <section id="dish-grid" class="dish-grid" aria-live="polite"></section>
+        <div id="empty-state" class="empty-state hidden"><span>🍲</span><p>这个分类还没有菜品</p><button id="empty-add" class="outline-button">添加第一道菜</button></div>
+      </section>
+    </div>
+    <div class="bottom-spacer"></div>
+  </main>
+
+  <section id="cart-bar" class="cart-bar hidden">
+    <button id="cart-open" class="cart-summary">
+      <span class="cart-icon-wrap">🛍<b id="cart-badge">0</b></span>
+      <span class="cart-copy"><strong>我的点单</strong><small id="cart-hint">点击查看购物车</small></span>
+    </button>
+    <button id="checkout-open" class="checkout-button">去结算 <span>›</span></button>
+  </section>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

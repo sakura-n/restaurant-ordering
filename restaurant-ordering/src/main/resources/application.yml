@@ -1,0 +1,34 @@
+server:
+  port: 8091
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        secure: false
+        same-site: lax
+
+spring:
+  config:
+    import: optional:file:./config/application-secret.yml,optional:file:./config/application-admin-secret.yml
+  application:
+    name: restaurant-ordering
+  datasource:
+    url: jdbc:h2:file:./data/menu;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  sql:
+    init:
+      mode: always
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+app:
+  admin-password: ""
+  upload-dir: ./data/uploads
+  ai:
+    api-key: ""
+    base-url: https://api.deepseek.com
+    model: deepseek-flash

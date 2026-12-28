@@ -1,0 +1,7 @@
+.git
+.idea
+target
+data
+config/application-secret.yml
+config/application-admin-secret.yml
+*.iml

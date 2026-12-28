@@ -1,0 +1,12 @@
+services:
+  restaurant-ordering:
+    build: .
+    ports:
+      - "8091:8091"
+    volumes:
+      - menu-data:/app/data
+      - ./config:/app/config:ro
+    restart: unless-stopped
+
+volumes:
+  menu-data:
