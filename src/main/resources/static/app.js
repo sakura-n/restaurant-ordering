@@ -1,13 +1,24 @@
-const state = {
-  categories: [], dishes: [], activeCategory: "", cart: new Map(),
-  adminKey: sessionStorage.getItem("menu-admin-key") || "", manage: false,
-};
-const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=85";
 const $ = (selector) => document.querySelector(selector);
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[char]));
 let toastTimer;
+let dailyRevision = 0;
+const state = {
+  categories: [], dishes: [], activeCategory: "", searchQuery: "",
+  cart: new Map(), dailySelection: [], todayOrders: [], dailyLoading: false, dailyMutationInFlight: false,
+  dailyLoadFailed: false, dailyBoardSignature: "",
+  adminKey: "", manage: false,
+};
+const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=85";
+
+function showToast(message) {
+  const node = $("#toast");
+  node.textContent = message;
+  node.classList.add("visible");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => node.classList.remove("visible"), 2600);
+}
 
 async function api(url, options = {}) {
   const headers = { ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }), ...options.headers };
@@ -23,12 +34,41 @@ async function api(url, options = {}) {
   return payload;
 }
 
-function showToast(message) {
-  const node = $("#toast");
-  node.textContent = message;
-  node.classList.add("visible");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => node.classList.remove("visible"), 2600);
+function applyDailyBoard(board) {
+  const signature = JSON.stringify([board.date, board.selection || [], board.orders || []]);
+  if (signature === state.dailyBoardSignature) return false;
+  state.dailyBoardSignature = signature;
+  state.dailySelection = board.selection || [];
+  state.cart = new Map(state.dailySelection.map((item) => [item.dishId, item.quantity]));
+  state.todayOrders = board.orders || [];
+  return true;
+}
+
+async function loadDailyBoard() {
+  if (state.dailyLoading || state.dailyMutationInFlight) return;
+  state.dailyLoading = true;
+  const revision = dailyRevision;
+  try {
+    const board = await api("/api/orders/today");
+    if (revision !== dailyRevision) return;
+    if (!applyDailyBoard(board)) return;
+    const cartWasOpen = Boolean($("#modal-root").querySelector(".cart-sheet"));
+    const editingOrderNo = $("#modal-root .order-edit-sheet")?.dataset.orderNo;
+    const scrollTop = $("#modal-root .cart-items")?.scrollTop || 0;
+    render();
+    if (cartWasOpen) {
+      openCart();
+      const items = $("#modal-root .cart-items");
+      if (items) items.scrollTop = scrollTop;
+    } else if (editingOrderNo) openOrderDetail(editingOrderNo);
+    state.dailyLoadFailed = false;
+  } catch (error) {
+    console.error("无法同步今日共享点单", error);
+    if (!state.dailyLoadFailed) showToast("今日共享清单同步失败，请检查网络后重试");
+    state.dailyLoadFailed = true;
+  } finally {
+    state.dailyLoading = false;
+  }
 }
 
 async function loadMenu() {
@@ -50,15 +90,27 @@ function render() {
     `<button class="category-chip ${name === state.activeCategory ? "active" : ""}" data-category="${escapeHtml(name)}">${escapeHtml(name)}</button>`,
   ).join("");
   $("#categories").querySelectorAll("[data-category]").forEach((button) => {
-    button.addEventListener("click", () => { state.activeCategory = button.dataset.category; render(); });
+    button.addEventListener("click", () => {
+      state.activeCategory = button.dataset.category;
+      state.searchQuery = "";
+      $("#dish-search").value = "";
+      render();
+    });
   });
-  const visible = state.dishes.filter((dish) => dish.category === state.activeCategory);
-  $("#section-title").textContent = state.activeCategory || "菜单";
+  const query = state.searchQuery.trim().toLocaleLowerCase();
+  const visible = state.dishes.filter((dish) => {
+    if (!query) return dish.category === state.activeCategory;
+    const searchable = [dish.name, dish.description, dish.category, dish.difficulty, ...(dish.ingredients || [])]
+      .filter(Boolean).join(" ").toLocaleLowerCase();
+    return searchable.includes(query);
+  });
+  $("#section-title").textContent = query ? "搜索结果" : state.activeCategory || "菜单";
   $("#filtered-count").textContent = `${visible.length} 道`;
   $("#dish-count").textContent = `${state.dishes.length} 道家常美味`;
   $("#empty-state").classList.toggle("hidden", visible.length > 0);
-  $("#empty-state p").textContent = state.categories.length ? "这个分类还没有菜品" : "先添加一个菜单分类";
+  $("#empty-state p").textContent = query ? "没有找到相关菜品" : state.categories.length ? "这个分类还没有菜品" : "先添加一个菜单分类";
   $("#empty-add").textContent = state.categories.length ? "添加第一道菜" : "添加大类";
+  $("#empty-add").classList.toggle("hidden", Boolean(query));
   $("#dish-grid").innerHTML = visible.map((dish) => {
     const qty = state.cart.get(dish.id) || 0;
     return `<article class="dish-card">
@@ -71,11 +123,11 @@ function render() {
         <div class="dish-title-row"><h3>${escapeHtml(dish.name)}</h3><span class="dish-time">${escapeHtml(dish.cookingTime || "现做")}</span></div>
         <p class="dish-desc">${escapeHtml(dish.description || "用心烹制，家常好味道")}</p>
         <div class="dish-bottom"><span class="dish-note">点击查看做法与食材</span>
-          <div class="quantity-control">${qty ? `<button class="quantity-button minus" data-qty="${dish.id}" data-change="-1">−</button><span class="quantity-number">${qty}</span>` : ""}
-            <button class="quantity-button plus" data-qty="${dish.id}" data-change="1" aria-label="添加${escapeHtml(dish.name)}">＋</button></div>
+          <div class="quantity-control">${qty ? `<button class="quantity-button minus" data-qty="${dish.id}" data-change="-1" ${state.dailyMutationInFlight ? "disabled" : ""}>−</button><span class="quantity-number">${qty}</span>` : ""}
+            <button class="quantity-button plus" data-qty="${dish.id}" data-change="1" aria-label="添加${escapeHtml(dish.name)}" ${state.dailyMutationInFlight ? "disabled" : ""}>＋</button></div>
         </div>
       </div>
-      ${state.manage ? `<button class="delete-dish" data-delete-dish="${dish.id}">删除菜品</button>` : ""}
+      ${state.manage && state.adminKey ? `<button class="delete-dish" data-delete-dish="${dish.id}">删除菜品</button>` : ""}
     </article>`;
   }).join("");
   $("#dish-grid").querySelectorAll("[data-detail]").forEach((button) => button.addEventListener("click", () => openDishDetail(Number(button.dataset.detail))));
@@ -86,14 +138,31 @@ function render() {
   $("#dish-grid").querySelectorAll("[data-delete-dish]").forEach((button) => button.addEventListener("click", () => deleteDish(Number(button.dataset.deleteDish))));
   $("#manage-panel").classList.toggle("hidden", !state.manage);
   $("#manage-toggle").textContent = state.manage ? "完成" : "管理菜单";
+  $("#show-orders").classList.toggle("hidden", !state.manage);
   renderCartBar();
 }
 
-function changeQuantity(id, amount) {
-  const next = (state.cart.get(id) || 0) + amount;
-  if (next <= 0) state.cart.delete(id); else state.cart.set(id, next);
-  render();
-  if ($("#modal-root").querySelector(".detail-sheet")) openDishDetail(id);
+async function changeQuantity(id, amount) {
+  if (state.dailyMutationInFlight) return;
+  const detailWasOpen = Boolean($("#modal-root").querySelector(".detail-sheet"));
+  const cartWasOpen = Boolean($("#modal-root").querySelector(".cart-sheet"));
+  state.dailyMutationInFlight = true;
+  dailyRevision += 1;
+  try {
+    const board = await api(`/api/orders/today/items/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ delta: amount }),
+    });
+    applyDailyBoard(board);
+    state.dailyLoadFailed = false;
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    state.dailyMutationInFlight = false;
+    render();
+    if (detailWasOpen) openDishDetail(id);
+    if (cartWasOpen) openCart();
+  }
 }
 
 function modal(content, extraClass = "") {
@@ -115,15 +184,20 @@ function openDishDetail(id) {
       <div class="recipe-section"><h3>◷　烹饪做法 <small>HOW TO COOK</small></h3>${dish.steps?.length ? `<ol class="step-list">${dish.steps.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ol>` : `<p class="muted">暂无做法信息</p>`}</div>
       <button id="detail-add" class="primary-button detail-add">加入购物车</button>
     </div>`, "detail-sheet");
-  $("#detail-add").addEventListener("click", () => { changeQuantity(id, 1); closeModal(); });
+  $("#detail-add").addEventListener("click", () => { closeModal(); changeQuantity(id, 1); });
 }
 
-function requireAdmin() {
-  if (state.adminKey) { state.manage = !state.manage; render(); return; }
-  modal(`<div class="sheet-heading"><div><span class="sheet-kicker">ADMIN ACCESS</span><h2>管理员登录</h2></div><button class="close-button" data-dismiss>×</button></div>
-    <p class="muted">请输入网站管理员密码。密码仅在此浏览器会话中保存。</p>
+function toggleManageMenu() {
+  if (state.manage) {
+    state.adminKey = "";
+    state.manage = false;
+    render();
+    return;
+  }
+  modal(`<div class="sheet-heading"><div><span class="sheet-kicker">MENU MANAGEMENT</span><h2>管理菜单</h2></div><button class="close-button" data-dismiss>×</button></div>
+    <p class="muted">请输入管理口令以打开菜单管理。</p>
     <label class="field-label" for="admin-password">管理密码</label><input id="admin-password" class="text-input" type="password" autocomplete="current-password" placeholder="输入管理密码">
-    <button id="admin-login" class="primary-button wide-button">验证并进入管理</button>`, "small-sheet");
+    <button id="admin-login" class="primary-button wide-button">验证并管理菜单</button>`, "small-sheet");
   $("#admin-password").focus();
   $("#admin-login").addEventListener("click", async () => {
     const password = $("#admin-password").value;
@@ -131,7 +205,6 @@ function requireAdmin() {
     try {
       await api("/api/admin/session", { method: "POST", body: JSON.stringify({ password }) });
       state.adminKey = password;
-      sessionStorage.setItem("menu-admin-key", password);
       state.manage = true;
       closeModal();
       render();
@@ -143,7 +216,7 @@ function openCategoryForm() {
   modal(`<div class="sheet-heading"><div><span class="sheet-kicker">MENU EDITOR</span><h2>添加大类</h2></div><button class="close-button" data-dismiss>×</button></div>
     <label class="field-label" for="category-name">大类名称</label><input id="category-name" class="text-input" maxlength="40" placeholder="例如：汤品、凉菜">
     <button id="save-category" class="primary-button wide-button">添加分类</button>
-    <div class="category-management">${state.categories.map((category) => `<div>${escapeHtml(category.name)}<button data-remove-category="${category.id}">删除</button></div>`).join("")}</div>`, "small-sheet");
+    ${state.adminKey ? `<div class="category-management">${state.categories.map((category) => `<div>${escapeHtml(category.name)}<button data-remove-category="${category.id}">删除</button></div>`).join("")}</div>` : ""}`, "small-sheet");
   $("#save-category").addEventListener("click", async () => {
     const name = $("#category-name").value.trim();
     if (!name) return showToast("请填写大类名称");
@@ -171,14 +244,14 @@ function openDishForm() {
       <label class="field-label" for="dish-category">所属大类</label><select id="dish-category" class="text-input">${state.categories.map((category) => `<option value="${category.id}" ${state.activeCategory === category.name ? "selected" : ""}>${escapeHtml(category.name)}</option>`).join("")}</select>
       <label class="field-label" for="dish-time">预计制作时间</label><input id="dish-time" class="text-input" maxlength="40" placeholder="例如：约 20 分钟">
       <label class="field-label" for="dish-difficulty">菜品标签 / 难度</label><input id="dish-difficulty" class="text-input" maxlength="30" placeholder="例如：招牌菜、简单">
-      <label class="field-label" for="dish-image">菜品图片</label><div class="image-row"><input id="dish-image" class="text-input" placeholder="图片链接，或从相册选择"><label class="upload-button">选择图片<input id="dish-file" type="file" accept="image/jpeg,image/png,image/webp"></label></div>
-      <div class="ai-field"><div><label class="field-label">做法与食材</label><small>输入菜名后，可由 AI 推荐食材和做法</small></div><button id="ai-recipe" class="ai-button">✦ AI 生成</button></div>
+      <label class="field-label" for="dish-image">菜品图片</label><div class="image-row"><input id="dish-image" class="text-input" placeholder="填写图片链接">${state.adminKey ? `<label class="upload-button">选择图片<input id="dish-file" type="file" accept="image/jpeg,image/png,image/webp"></label>` : ""}</div>
+      ${state.adminKey ? `<div class="ai-field"><div><label class="field-label">做法与食材</label><small>输入菜名后，可由 AI 推荐食材和做法</small></div><button id="ai-recipe" class="ai-button">✦ AI 生成</button></div>` : `<p class="muted">可手动填写食材和做法；图片上传及 AI 生成需管理员登录。</p>`}
       <label class="field-label" for="dish-ingredients">所需材料 <small>（每行一种，含用量）</small></label><textarea id="dish-ingredients" class="text-area" rows="5" placeholder="五花肉 200g&#10;青椒 1 个&#10;蒜 2 瓣"></textarea>
       <label class="field-label" for="dish-steps">烹饪做法 <small>（每行一步）</small></label><textarea id="dish-steps" class="text-area" rows="6" placeholder="食材洗净切好&#10;热锅下油，炒香配料&#10;加入主料翻炒至熟"></textarea>
       <label class="field-label" for="dish-description">菜品介绍</label><input id="dish-description" class="text-input" maxlength="200" placeholder="一句话介绍这道菜">
       <button id="save-dish" class="primary-button wide-button">保存菜品</button>
     </div>`, "form-sheet");
-  $("#dish-file").addEventListener("change", async (event) => {
+  if (state.adminKey) $("#dish-file").addEventListener("change", async (event) => {
     const file = event.target.files[0];
     if (!file) return;
     const formData = new FormData(); formData.append("file", file);
@@ -187,7 +260,7 @@ function openDishForm() {
       $("#dish-image").value = path;
     } catch (error) { showToast(error.message); }
   });
-  $("#ai-recipe").addEventListener("click", async () => {
+  if (state.adminKey) $("#ai-recipe").addEventListener("click", async () => {
     const name = $("#dish-name").value.trim();
     if (!name) return showToast("请先填写菜品名称");
     const button = $("#ai-recipe");
@@ -228,20 +301,111 @@ async function deleteDish(id) {
   if (!dish || !confirm(`确定删除「${dish.name}」吗？`)) return;
   try {
     await api(`/api/dishes/${id}`, { method: "DELETE" });
-    state.cart.delete(id); await loadMenu();
+    await Promise.all([loadMenu(), loadDailyBoard()]);
   } catch (error) { showToast(error.message); }
 }
 
 function openCart() {
   const lines = state.dishes.filter((dish) => state.cart.has(dish.id));
-  modal(`<div class="sheet-heading"><div><span class="sheet-kicker">YOUR SELECTION</span><h2>已选菜品</h2></div><button class="close-button" data-dismiss>×</button></div>
-    <div class="cart-items">${lines.length ? lines.map((dish) => `<div class="cart-item"><img src="${escapeHtml(dish.imageUrl || FALLBACK_IMAGE)}" alt=""><div class="cart-item-copy"><strong>${escapeHtml(dish.name)}</strong><small>${escapeHtml(dish.category)}</small></div><div class="quantity-control"><button class="quantity-button minus" data-cart-change="${dish.id}" data-change="-1">−</button><b>${state.cart.get(dish.id)}</b><button class="quantity-button plus" data-cart-change="${dish.id}" data-change="1">＋</button></div></div>`).join("") : `<p class="muted center">购物车还是空的</p>`}</div>
-    <div class="cart-footer"><span>已选 <strong>${cartCount()} 件</strong></span><button id="submit-order" class="primary-button">确认下单</button></div>`, "cart-sheet");
+  const pending = lines.length ? `<h3 class="orders-section-title">待下单菜品</h3><div class="cart-items">${lines.map((dish) =>
+    `<div class="cart-item"><img src="${escapeHtml(dish.imageUrl || FALLBACK_IMAGE)}" alt=""><div class="cart-item-copy"><strong>${escapeHtml(dish.name)}</strong><small>${escapeHtml(dish.category)}</small></div><div class="quantity-control"><button class="quantity-button minus" data-cart-change="${dish.id}" data-change="-1" ${state.dailyMutationInFlight ? "disabled" : ""}>−</button><b>${state.cart.get(dish.id)}</b><button class="quantity-button plus" data-cart-change="${dish.id}" data-change="1" ${state.dailyMutationInFlight ? "disabled" : ""}>＋</button></div></div>`,
+  ).join("")}</div>` : `<p class="muted center">今天还没有待下单菜品</p>`;
+  const completed = state.todayOrders.length ? `<h3 class="orders-section-title">今日已提交</h3><div class="orders-list">${state.todayOrders.map((order) =>
+    `<article class="order-card"><div class="order-card-head"><strong>订单号 ${escapeHtml(order.orderNo)}</strong><small>${new Date(order.createdAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}</small></div><p>${order.items.map((item) => `${escapeHtml(item.name)} × ${item.quantity}`).join("、")}</p><button class="outline-button" data-order-detail="${escapeHtml(order.orderNo)}">查看详情 / 修改</button></article>`,
+  ).join("")}</div>` : "";
+  modal(`<div class="sheet-heading"><div><span class="sheet-kicker">TODAY'S SHARED ORDERS</span><h2>我的订单</h2></div><button class="close-button" data-dismiss>×</button></div>
+    <p class="daily-reset-note">全站设备实时同步，上海时间每日 00:00 刷新</p>
+    ${pending}${completed}
+    ${lines.length ? `<div class="cart-footer"><span>待下单 <strong>${cartCount()} 件</strong></span><button id="submit-order" class="primary-button">确认下单</button></div>` : ""}`, "cart-sheet orders-sheet");
   $("#modal-root").querySelectorAll("[data-cart-change]").forEach((button) => button.addEventListener("click", () => {
     changeQuantity(Number(button.dataset.cartChange), Number(button.dataset.change));
-    openCart();
   }));
-  $("#submit-order").addEventListener("click", submitOrder);
+  $("#modal-root").querySelectorAll("[data-order-detail]").forEach((button) => {
+    button.addEventListener("click", () => openOrderDetail(button.dataset.orderDetail));
+  });
+  $("#submit-order")?.addEventListener("click", submitOrder);
+}
+
+function openOrderDetail(orderNo) {
+  const order = state.todayOrders.find((item) => item.orderNo === orderNo);
+  if (!order) {
+    closeModal();
+    return showToast("订单已刷新或已过可修改日期");
+  }
+  const draft = new Map();
+  let canEdit = true;
+  for (const item of order.items) {
+    const matches = item.dishId
+      ? state.dishes.filter((dish) => dish.id === item.dishId)
+      : state.dishes.filter((dish) => dish.name === item.name);
+    if (matches.length !== 1) {
+      canEdit = false;
+      continue;
+    }
+    const id = matches[0].id;
+    draft.set(id, (draft.get(id) || 0) + item.quantity);
+  }
+
+  function renderEditor() {
+    const selected = [...draft.entries()].map(([id, quantity]) => {
+      const dish = state.dishes.find((item) => item.id === id);
+      if (!dish) return "";
+      return `<div class="cart-item"><img src="${escapeHtml(dish.imageUrl || FALLBACK_IMAGE)}" alt=""><div class="cart-item-copy"><strong>${escapeHtml(dish.name)}</strong><small>${escapeHtml(dish.category)}</small></div><div class="quantity-control"><button class="quantity-button minus" data-edit-change="${id}" data-change="-1" ${state.dailyMutationInFlight ? "disabled" : ""}>−</button><b>${quantity}</b><button class="quantity-button plus" data-edit-change="${id}" data-change="1" ${state.dailyMutationInFlight ? "disabled" : ""}>＋</button></div></div>`;
+    }).join("");
+    const available = state.dishes.filter((dish) => !draft.has(dish.id));
+    modal(`<div class="sheet-heading"><div><span class="sheet-kicker">ORDER ${escapeHtml(order.orderNo)}</span><h2>订单详情</h2></div><button class="close-button" data-dismiss>×</button></div>
+      <p class="daily-reset-note">今日订单可修改，上海时间 00:00 后自动归档</p>
+      <div class="order-editor-items">${canEdit ? selected : order.items.map((item) => `<div class="order-detail-line">${escapeHtml(item.name)} <b>× ${item.quantity}</b></div>`).join("")}</div>
+      ${canEdit ? `<div class="order-edit-add"><select id="edit-order-dish" class="text-input"><option value="">选择要添加的菜品</option>${available.map((dish) => `<option value="${dish.id}">${escapeHtml(dish.name)}</option>`).join("")}</select><button id="add-order-dish" class="outline-button" ${available.length ? "" : "disabled"}>添加</button></div>
+        <button id="save-order-changes" class="primary-button wide-button" ${state.dailyMutationInFlight || draft.size === 0 ? "disabled" : ""}>保存修改</button>`
+        : `<p class="muted">订单中包含已下架或无法识别的菜品，暂时只能查看。</p>`}
+      <button id="back-to-orders" class="outline-button wide-button">返回我的订单</button>`, "order-edit-sheet");
+    $("#modal-root .order-edit-sheet").dataset.orderNo = orderNo;
+    $("#modal-root").querySelectorAll("[data-edit-change]").forEach((button) => button.addEventListener("click", () => {
+      const id = Number(button.dataset.editChange);
+      const next = (draft.get(id) || 0) + Number(button.dataset.change);
+      if (next <= 0) draft.delete(id); else draft.set(id, next);
+      renderEditor();
+    }));
+    $("#add-order-dish")?.addEventListener("click", () => {
+      const id = Number($("#edit-order-dish").value);
+      if (!id) return showToast("请先选择菜品");
+      draft.set(id, 1);
+      renderEditor();
+    });
+    $("#save-order-changes")?.addEventListener("click", () => saveOrderChanges(orderNo, draft));
+    $("#back-to-orders").addEventListener("click", openCart);
+  }
+
+  renderEditor();
+}
+
+async function saveOrderChanges(orderNo, draft) {
+  if (!draft.size) return showToast("订单至少需要保留一道菜");
+  if (state.dailyMutationInFlight) return;
+  state.dailyMutationInFlight = true;
+  dailyRevision += 1;
+  let updated = false;
+  try {
+    const board = await api(`/api/orders/today/${encodeURIComponent(orderNo)}`, {
+      method: "PUT",
+      body: JSON.stringify({ items: [...draft.entries()].map(([dishId, quantity]) => ({ dishId, quantity })) }),
+    });
+    applyDailyBoard(board);
+    state.dailyLoadFailed = false;
+    updated = true;
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    state.dailyMutationInFlight = false;
+    render();
+  }
+  if (updated) {
+    showToast("订单已更新");
+    openOrderDetail(orderNo);
+  } else {
+    await loadDailyBoard();
+  }
 }
 
 function cartCount() {
@@ -250,14 +414,23 @@ function cartCount() {
 
 async function submitOrder() {
   if (!state.cart.size) return showToast("请先选择菜品");
+  if (state.dailyMutationInFlight) return;
+  state.dailyMutationInFlight = true;
+  dailyRevision += 1;
   try {
-    const result = await api("/api/orders", {
+    const result = await api("/api/orders/today", {
       method: "POST",
-      body: JSON.stringify({ items: [...state.cart.entries()].map(([dishId, quantity]) => ({ dishId, quantity })) }),
     });
-    state.cart.clear(); closeModal(); render();
+    applyDailyBoard(result.board);
+    closeModal();
+    render();
     modal(`<div class="order-success"><span>✓</span><h2>下单成功</h2><p>请记下订单号，方便到店核对</p><strong>${escapeHtml(result.orderNo)}</strong><button class="primary-button wide-button" data-dismiss>完成</button></div>`, "small-sheet");
-  } catch (error) { showToast(error.message); }
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    state.dailyMutationInFlight = false;
+    render();
+  }
 }
 
 async function showOrders() {
@@ -274,21 +447,38 @@ async function showOrders() {
 
 function openCheckout() { openCart(); }
 function installEvents() {
-  $("#manage-toggle").addEventListener("click", requireAdmin);
+  $("#dish-search").addEventListener("input", (event) => {
+    state.searchQuery = event.target.value;
+    render();
+  });
+  $("#manage-toggle").addEventListener("click", toggleManageMenu);
   $("#add-category").addEventListener("click", openCategoryForm);
   $("#add-dish").addEventListener("click", openDishForm);
   $("#show-orders").addEventListener("click", showOrders);
-  $("#empty-add").addEventListener("click", () => state.categories.length ? openDishForm() : openCategoryForm());
+  $("#empty-add").addEventListener("click", () => {
+    if (!state.manage) return toggleManageMenu();
+    state.categories.length ? openDishForm() : openCategoryForm();
+  });
   $("#cart-open").addEventListener("click", openCart);
   $("#checkout-open").addEventListener("click", openCheckout);
 }
 
 function renderCartBar() {
   const count = cartCount();
-  $("#cart-bar").classList.toggle("hidden", count === 0);
+  $("#cart-bar").classList.toggle("hidden", count === 0 && state.todayOrders.length === 0);
   $("#cart-badge").textContent = count;
-  $("#cart-hint").textContent = `已选 ${count} 件 · 点击查看`;
+  $("#checkout-open").classList.toggle("hidden", count === 0);
+  $("#cart-hint").textContent = count
+    ? `待下单 ${count} 件 · 今日已下单 ${state.todayOrders.length} 笔`
+    : `今日已下单 ${state.todayOrders.length} 笔 · 次日自动刷新`;
 }
 
 installEvents();
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) loadDailyBoard();
+});
+window.setInterval(() => {
+  if (!document.hidden) loadDailyBoard();
+}, 5_000);
 loadMenu();
+loadDailyBoard();

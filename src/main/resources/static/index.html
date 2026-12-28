@@ -33,13 +33,17 @@
       </aside>
       <section class="menu-main">
         <section id="manage-panel" class="manage-panel hidden">
-          <div class="manage-heading">菜单管理 <span>仅管理员可编辑，访客可浏览和下单</span></div>
+          <div class="manage-heading">菜单管理 <span>进入管理需输入管理员密码；普通点单无需密码</span></div>
           <div class="manage-actions">
             <button id="add-category" class="outline-button">＋ 添加大类</button>
             <button id="add-dish" class="primary-button">＋ 添加菜品</button>
             <button id="show-orders" class="outline-button">查看订单</button>
           </div>
         </section>
+        <label class="menu-search">
+          <span class="sr-only">搜索菜品</span>
+          <input id="dish-search" type="search" placeholder="搜索菜品、食材或分类" autocomplete="off">
+        </label>
         <section class="section-heading">
           <div><span class="section-kicker">FRESHLY MADE</span><h2 id="section-title">主食</h2></div>
           <span id="filtered-count" class="dish-count-label"></span>
@@ -54,9 +58,9 @@
   <section id="cart-bar" class="cart-bar hidden">
     <button id="cart-open" class="cart-summary">
       <span class="cart-icon-wrap">🛍<b id="cart-badge">0</b></span>
-      <span class="cart-copy"><strong>我的点单</strong><small id="cart-hint">点击查看购物车</small></span>
+      <span class="cart-copy"><strong>我的订单</strong><small id="cart-hint">查看今日点单</small></span>
     </button>
-    <button id="checkout-open" class="checkout-button">去结算 <span>›</span></button>
+    <button id="checkout-open" class="checkout-button">去下单 <span>›</span></button>
   </section>
 
   <div id="modal-root"></div>

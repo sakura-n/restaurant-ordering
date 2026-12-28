@@ -51,12 +51,10 @@ class AiRecipeController {
             description = "管理员接口。调用 DeepSeek Flash，根据菜品名称和分类返回食材及用量、做法步骤、预计制作时间和难度。需要在 config/application-secret.yml 配置 DeepSeek API Key；AI 返回内容应由管理员复核后再保存。")
     @SecurityRequirement(name = "AdminApiKey")
     MenuController.ApiResponse<RecipeSuggestion> suggest(
-            @Parameter(description = "管理员密码。", required = true)
+            @Parameter(description = "config/application-admin-secret.yml 中配置的管理员密码。", required = true)
             @RequestHeader("X-Admin-Key") String adminKey,
             @Valid @RequestBody RecipeRequest request) {
-        if (adminPassword.isBlank() || !java.security.MessageDigest.isEqual(
-                adminPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                adminKey.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+        if (adminPassword.isBlank() || !MenuController.constantTimeEquals(adminPassword, adminKey)) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.UNAUTHORIZED, "请先通过管理密码验证");
         }

@@ -5,10 +5,12 @@ import io.swagger.v3.oas.annotations.enums.SecuritySchemeIn;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
+@EnableScheduling
 @OpenAPIDefinition(info = @Info(
         title = "炸廚房樣品点单 API",
         version = "1.0.0",
@@ -18,7 +20,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
         type = SecuritySchemeType.APIKEY,
         in = SecuritySchemeIn.HEADER,
         paramName = "X-Admin-Key",
-        description = "管理员密码。先调用 POST /api/admin/session 验证；此后将同一密码作为 X-Admin-Key 请求头。")
+        description = "先调用 POST /api/admin/session 验证 config/application-admin-secret.yml 中配置的密码；此后将同一密码作为 X-Admin-Key 请求头。")
 public class RestaurantOrderingApplication {
     public static void main(String[] args) {
         SpringApplication.run(RestaurantOrderingApplication.class, args);

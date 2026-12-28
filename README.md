@@ -1,8 +1,8 @@
 # 炸廚房樣品点单
 
-独立的微信内置浏览器友好型网页点单项目。Spring Boot 同源提供 H5、分类/菜品管理、订单和 AI 菜谱接口；菜单、订单和上传图片保存在服务端，访客之间共享同一份菜单。购物车暂存在访客当前页面中。
+独立的微信内置浏览器友好型网页点单项目。Spring Boot 同源提供 H5、分类/菜品管理、订单和 AI 菜谱接口；菜单、订单和上传图片保存在服务端，访客之间共享同一份菜单。访客加入的菜品会进入全站共享的“我的订单”今日清单，各设备同步显示；同一天提交的订单会合并，并按菜品去重累计。当日订单可查看详情并修改。共享待下单清单和当日订单按中国标准时间每日 00:00 刷新。
 
-点单页使用左侧大类筛选、右侧菜品列表；不设价格字段，也不显示“全部”分类。管理员可自定义大类和菜品，并可通过 DeepSeek 获取菜品做法与食材建议。
+点单页使用左侧大类筛选、右侧菜品列表；不设价格字段，也不显示“全部”分类。普通点单无需密码；新增/删除菜单、AI 菜谱、图片上传和管理员订单操作需在“管理菜单”中验证管理员密码。管理员还可通过 DeepSeek 获取菜品做法与食材建议。
 
 ## 零配置启动
 
@@ -14,7 +14,7 @@ mvn spring-boot:run
 
 访问 `http://localhost:8091`。应用内置 H2 文件数据库，首次启动会自动创建本地数据文件和主食、炒菜示例菜单；不需要数据库账号、地址或单独启动数据库。菜单和订单保存在 `data/menu`，上传图片保存在 `data/uploads`，应用重启后仍保留。
 
-管理员密码保存在 Git 忽略的 `config/application-admin-secret.yml`，可从 `config/application-admin-secret.example.yml` 复制模板并设置强密码。公开部署时必须在云平台挂载该密钥文件到 `/app/config/application-admin-secret.yml`；没有此文件时，网页和点单仍可运行，但管理员功能会被禁用。DeepSeek 已默认配置为 `https://api.deepseek.com` 和 `deepseek-flash`；要启用 AI 菜谱，在 Git 忽略的 `config/application-secret.yml` 填入 API Key（可从 `config/application-secret.example.yml` 复制模板）。项目配置不从环境变量读取值。
+管理员密码保存在 Git 忽略的 `config/application-admin-secret.yml`，可从 `config/application-admin-secret.example.yml` 复制模板并设置强密码。公开部署时需挂载该密钥文件到 `/app/config/application-admin-secret.yml`。DeepSeek 已默认配置为 `https://api.deepseek.com` 和 `deepseek-flash`；要启用 AI 菜谱，在 Git 忽略的 `config/application-secret.yml` 填入 API Key（可从 `config/application-secret.example.yml` 复制模板）。项目配置不从环境变量读取值。
 
 构建可部署 JAR：
 
@@ -37,7 +37,7 @@ docker compose up -d --build
 
 1. **构建设置**：构建类型选 `Dockerfile`，根目录选仓库根目录（如需填写路径则填 `.`），Dockerfile 路径填 `./Dockerfile`。
 2. **资源**：新增持久卷并挂载到 `/app/data`；副本数保持为 `1`，因为内嵌 H2 文件库不支持多个应用实例同时写入。
-3. **配置/密钥**：新建密钥，添加 key `application-admin-secret.yml`，内容参考项目模板；将该 key 以单文件方式挂载到 `/app/config/application-admin-secret.yml`。没有这项密钥时，网站可以访问，但管理员功能会被禁用。DeepSeek Key 可选，使用时另以 `application-secret.yml` 挂载到 `/app/config/application-secret.yml`。
+3. **配置/密钥**：新建密钥，添加 `application-admin-secret.yml` 并设置强密码，将其以单文件挂载到 `/app/config/application-admin-secret.yml`。DeepSeek Key 可选，使用时以 `application-secret.yml` 挂载到 `/app/config/application-secret.yml`。
 4. **域名**：将应用域名绑定到 Web 应用组件，端口填 `8091`。保存并部署后，可用帽子云分配的 HTTPS 域名访问；需要自己的域名时，再按平台的域名与证书流程绑定。
 
 参考：[构建设置](https://www.maoziyun.com/docs/deploy/build)、[配置/密钥](https://www.maoziyun.com/docs/app/config-secret)、[持久卷](https://www.maoziyun.com/docs/app/resource)、[应用域名](https://www.maoziyun.com/docs/app/domain)。
