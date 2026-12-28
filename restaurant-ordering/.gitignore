@@ -1,7 +1,0 @@
-/target/
-/data/*
-!/data/.gitkeep
-/config/application-secret.yml
-/config/application-admin-secret.yml
-.idea/
-*.iml
