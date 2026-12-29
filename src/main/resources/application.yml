@@ -25,9 +25,9 @@ spring:
       max-request-size: 6MB
 
 app:
-  admin-password: ""
+  admin-password: "123456"
   upload-dir: ${APP_DATA_DIR:./data}/uploads
   ai:
-    api-key: ""
+    api-key: "sk-eca4660d17fe489eaf08b401f63104ee"
     base-url: https://api.deepseek.com
     model: deepseek-flash
