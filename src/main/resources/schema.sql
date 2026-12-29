@@ -12,8 +12,8 @@ CREATE TABLE IF NOT EXISTS menu_dish (
     image_url VARCHAR(1000) NOT NULL DEFAULT '',
     cooking_time VARCHAR(40) NOT NULL DEFAULT '',
     difficulty VARCHAR(30) NOT NULL DEFAULT '',
-    ingredients_json CLOB NOT NULL,
-    steps_json CLOB NOT NULL,
+    ingredients_json TEXT NOT NULL,
+    steps_json TEXT NOT NULL,
     CONSTRAINT fk_dish_category FOREIGN KEY (category_id) REFERENCES menu_category(id)
 );
 

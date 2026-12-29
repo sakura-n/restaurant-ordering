@@ -13,10 +13,9 @@ spring:
   application:
     name: restaurant-ordering
   datasource:
-    url: jdbc:h2:file:./data/menu;AUTO_SERVER=TRUE
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
+    url: "${SPRING_DATASOURCE_URL:jdbc:h2:file:${APP_DATA_DIR:./data}/menu;AUTO_SERVER=TRUE}"
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
   sql:
     init:
       mode: always
@@ -27,7 +26,7 @@ spring:
 
 app:
   admin-password: ""
-  upload-dir: ./data/uploads
+  upload-dir: ${APP_DATA_DIR:./data}/uploads
   ai:
     api-key: ""
     base-url: https://api.deepseek.com

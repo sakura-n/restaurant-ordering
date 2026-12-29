@@ -6,6 +6,7 @@ RUN mvn --batch-mode --no-transfer-progress -DskipTests package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
+ENV APP_DATA_DIR=/app/data
 COPY --from=build /workspace/target/restaurant-ordering-1.0.0.jar /app/app.jar
 EXPOSE 8091
 VOLUME ["/app/data"]
